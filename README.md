@@ -272,3 +272,10 @@ Se publica solo en <http://127.0.0.1:8080>. Antes de ejecutar el pipeline, bajar
 
 - Entrega 1: consultar la [guía de evidencias](docs/evidence-guide.md) para ver la lista ordenada de comandos y capturas de pantalla usados para armar el PDF de evidencias.
 - Entrega 2: consultar la [guía de Jenkins](docs/jenkins-guide.md).
+
+### CircleCI y publicación en GHCR (segundo servicio de CI en la nube)
+
+El archivo `.circleci/config.yml` ejecuta el mismo flujo en CircleCI (plan gratuito conectado a GitHub):
+
+1. **lint-and-test**: instala `requirements-dev.txt` con `constraints.txt` sobre `python:3.12.16-bookworm` y ejecuta `ruff check .`, `ruff format --check .` y `pytest` (umbral del 90 % de cobertura).
+2. **build-test-and-push**: construye las imágenes `personal-expenses-api` y `personal-expenses-db` etiquetadas con `ci-<CIRCLE_BUILD_NUM>-<SHORT_SHA>`, levanta el stack con `docker compose up -d --wait --no-build`, ejecuta `scripts/smoke_test.sh` y publica las imágenes en GitHub Container Registry (`ghcr.io`) usando las variables secretas `GHCR_USERNAME` y `GHCR_TOKEN` configuradas en CircleCI.
