@@ -75,16 +75,27 @@ jobs:
           context: ./api
           push: false
           load: true
-          # Must match the `image:` of the api service in docker-compose.yml exactly
+          # Must match the `image:` of the api service in docker-compose.yml when IMAGE_TAG=local
           tags: personal-expenses-api:local
           cache-from: type=gha,scope=personal-expenses-api
           cache-to: type=gha,mode=max,scope=personal-expenses-api
+
+      - name: Build DB image
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: ./db
+          push: false
+          load: true
+          # Must match the `image:` of the db service in docker-compose.yml when IMAGE_TAG=local
+          tags: personal-expenses-db:local
+          cache-from: type=gha,scope=personal-expenses-db
+          cache-to: type=gha,mode=max,scope=personal-expenses-db
 
       - name: Validate compose file
         run: docker compose config --quiet
 
       - name: Start stack
-        # --no-build fails clearly if the image tag above does not match compose
+        # --no-build fails clearly if the image tags above do not match compose
         run: docker compose up -d --wait --no-build --wait-timeout 120
 
       - name: Show running services
