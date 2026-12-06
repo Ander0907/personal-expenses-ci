@@ -1,0 +1,99 @@
+version: 2.1
+
+jobs:
+  lint-and-test:
+    docker:
+      - image: python:3.12.16-bookworm
+    working_directory: ~/project
+    steps:
+      - checkout
+      - restore_cache:
+          keys:
+            - v1-pip-{{ checksum "api/requirements-dev.txt" }}-{{ checksum "api/constraints.txt" }}
+      - run:
+          name: Install dependencies
+          working_directory: api
+          command: |
+            python -m venv /tmp/venv
+            . /tmp/venv/bin/activate
+            pip install -r requirements-dev.txt -c constraints.txt
+      - save_cache:
+          key: v1-pip-{{ checksum "api/requirements-dev.txt" }}-{{ checksum "api/constraints.txt" }}
+          paths:
+            - /root/.cache/pip
+      - run:
+          name: Lint with ruff
+          working_directory: api
+          command: |
+            . /tmp/venv/bin/activate
+            ruff check .
+      - run:
+          name: Check formatting with ruff
+          working_directory: api
+          command: |
+            . /tmp/venv/bin/activate
+            ruff format --check .
+      - run:
+          name: Run unit tests (90% coverage gate)
+          working_directory: api
+          command: |
+            . /tmp/venv/bin/activate
+            pytest
+
+  build-test-and-push:
+    machine:
+      image: ubuntu-2404:current
+    working_directory: ~/project
+    steps:
+      - checkout
+      - run:
+          name: Create test .env from .env.example
+          command: cp .env.example .env
+      - run:
+          name: Build api and db images
+          command: |
+            TAG="ci-${CIRCLE_BUILD_NUM}-${CIRCLE_SHA1:0:7}"
+            IMAGE_TAG="${TAG}" docker compose build
+            docker images --filter "reference=personal-expenses-api:${TAG}" --filter "reference=personal-expenses-db:${TAG}"
+      - run:
+          name: Start stack and run smoke test
+          command: |
+            export IMAGE_TAG="ci-${CIRCLE_BUILD_NUM}-${CIRCLE_SHA1:0:7}"
+            docker compose config --quiet
+            docker compose up -d --wait --no-build --wait-timeout 120
+            docker compose ps
+            BASE_URL=http://127.0.0.1:8000 bash scripts/smoke_test.sh
+      - run:
+          name: Publish images to GitHub Container Registry (GHCR)
+          command: |
+            if [ -n "${GHCR_TOKEN:-}" ] && [ -n "${GHCR_USERNAME:-}" ]; then
+              OWNER="$(printf '%s' "${GHCR_USERNAME}" | tr '[:upper:]' '[:lower:]')"
+              TAG="ci-${CIRCLE_BUILD_NUM}-${CIRCLE_SHA1:0:7}"
+              printf '%s' "${GHCR_TOKEN}" | docker login ghcr.io -u "${GHCR_USERNAME}" --password-stdin
+              docker tag "personal-expenses-api:${TAG}" "ghcr.io/${OWNER}/personal-expenses-api:${TAG}"
+              docker tag "personal-expenses-api:${TAG}" "ghcr.io/${OWNER}/personal-expenses-api:latest-ci"
+              docker tag "personal-expenses-db:${TAG}" "ghcr.io/${OWNER}/personal-expenses-db:${TAG}"
+              docker push "ghcr.io/${OWNER}/personal-expenses-api:${TAG}"
+              docker push "ghcr.io/${OWNER}/personal-expenses-api:latest-ci"
+              docker push "ghcr.io/${OWNER}/personal-expenses-db:${TAG}"
+            else
+              echo "GHCR_USERNAME or GHCR_TOKEN not set; skipping registry push."
+            fi
+      - run:
+          name: Dump compose logs on failure
+          when: on_fail
+          command: IMAGE_TAG="ci-${CIRCLE_BUILD_NUM}-${CIRCLE_SHA1:0:7}" docker compose logs --no-color || true
+      - run:
+          name: Tear down stack and local images
+          when: always
+          command: |
+            IMAGE_TAG="ci-${CIRCLE_BUILD_NUM}-${CIRCLE_SHA1:0:7}" docker compose down -v --rmi local || true
+            rm -f .env
+
+workflows:
+  ci-and-publish:
+    jobs:
+      - lint-and-test
+      - build-test-and-push:
+          requires:
+            - lint-and-test
