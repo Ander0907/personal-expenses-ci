@@ -40,6 +40,14 @@ pipeline {
             steps {
                 // Repository URL, branch and credentials come from the job's SCM config.
                 checkout scm
+                script {
+                    def shortSha = sh(
+                        script: 'git rev-parse --short=7 HEAD',
+                        returnStdout: true
+                    ).trim()
+                    env.IMAGE_TAG = "${env.BUILD_NUMBER}-${shortSha}"
+                    echo "Computed IMAGE_TAG=${env.IMAGE_TAG}"
+                }
             }
         }
 
@@ -84,26 +92,26 @@ pipeline {
                 // Only past the guard does this build own the stack; post { always } relies on it.
                 script { env.STACK_OWNED = 'true' }
                 prepareEnv()
-                // api is built from ./api; db is the official image (no Dockerfile of its own).
+                // Build both api and db images tagged with <BUILD_NUMBER>-<SHORT_COMMIT>.
                 sh '''
-                    docker compose build api
-                    docker compose pull db
+                    IMAGE_TAG="${IMAGE_TAG}" docker compose build
+                    docker images --filter "reference=personal-expenses-api:${IMAGE_TAG}" --filter "reference=personal-expenses-db:${IMAGE_TAG}"
                 '''
             }
         }
 
         stage('Integration Test') {
             steps {
-                // --no-build: fails clearly if the image built above is not the one compose uses.
-                sh 'docker compose up -d --wait --no-build --wait-timeout 120'
-                sh 'docker compose ps'
+                // --no-build: fails clearly if the images built above are not the ones compose uses.
+                sh 'IMAGE_TAG="${IMAGE_TAG}" docker compose up -d --wait --no-build --wait-timeout 120'
+                sh 'IMAGE_TAG="${IMAGE_TAG}" docker compose ps'
                 // Put Jenkins on the compose network so it can reach the API by service name.
                 sh 'docker network disconnect expenses-net jenkins >/dev/null 2>&1 || true'
                 sh 'docker network connect expenses-net jenkins'
                 // Visible proof that the API resolves the database by service name.
                 sh '''
-                    docker compose exec -T api getent hosts db
-                    docker compose exec -T api printenv DATABASE_HOST
+                    IMAGE_TAG="${IMAGE_TAG}" docker compose exec -T api getent hosts db
+                    IMAGE_TAG="${IMAGE_TAG}" docker compose exec -T api printenv DATABASE_HOST
                 '''
                 // Any failed check makes the script (and the build) fail.
                 withEnv(['BASE_URL=http://api:8000']) {
@@ -118,7 +126,7 @@ pipeline {
             echo 'Build FAILED: see the container logs above.'
         }
         success {
-            echo 'Build OK: images built and the API talks to the database by service name.'
+            echo "Build OK: images built with tag ${env.IMAGE_TAG} and the API talks to the database by service name."
         }
         // Declarative runs "always" BEFORE "failure"/"success", so logs and cleanup
         // live here in the right order: logs, disconnect, down, remove .env.
@@ -133,7 +141,7 @@ pipeline {
                             prepareEnv()
                         }
                         if (currentBuild.currentResult != 'SUCCESS') {
-                            sh 'docker compose logs --no-color --tail=200 || true'
+                            sh 'IMAGE_TAG="${IMAGE_TAG}" docker compose logs --no-color --tail=200 || true'
                         }
                     } catch (err) {
                         echo 'Could not prepare .env in post; continuing with cleanup.'
@@ -144,7 +152,7 @@ pipeline {
             sh 'docker network disconnect expenses-net jenkins >/dev/null 2>&1 || true'
             script {
                 if (env.STACK_OWNED == 'true') {
-                    sh 'docker compose down -v || true'
+                    sh 'IMAGE_TAG="${IMAGE_TAG}" docker compose down -v --rmi local || true'
                 }
             }
             sh 'rm -f .env'
