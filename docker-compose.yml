@@ -2,7 +2,12 @@ name: personal-expenses
 
 services:
   db:
-    image: postgres:17.11-bookworm
+    build:
+      context: ./db
+      dockerfile: Dockerfile
+    # Tag defaults to "local" for local runs and is overridden in CI with
+    # build/commit metadata (e.g. <BUILD_NUMBER>-<SHORT_SHA>).
+    image: personal-expenses-db:${IMAGE_TAG:-local}
     # Credentials come from the untracked .env (created from .env.example);
     # no secret is written in this file.
     env_file:
@@ -28,9 +33,9 @@ services:
     build:
       context: ./api
       dockerfile: Dockerfile
-    # This tag must match the tag produced by docker/build-push-action in CI,
-    # so that "docker compose up" (without --build) uses the prebuilt image.
-    image: personal-expenses-api:local
+    # Tag defaults to "local" for local runs and is overridden in CI with
+    # build/commit metadata (e.g. <BUILD_NUMBER>-<SHORT_SHA>).
+    image: personal-expenses-api:${IMAGE_TAG:-local}
     # Credentials come from the untracked .env (created from .env.example);
     # no secret is written in this file.
     env_file:
