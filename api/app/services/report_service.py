@@ -25,6 +25,19 @@ def percent_used(total: Decimal, budget: Decimal) -> Decimal | None:
     return (total / budget * _HUNDRED).quantize(_CENT, ROUND_HALF_UP)
 
 
+def is_over_budget(total: Decimal, budget: Decimal) -> bool:
+    """Tell whether the month's spending exceeds the budget.
+
+    Args:
+        total: Amount spent in the month.
+        budget: Monthly budget of the category.
+
+    Returns:
+        True only when the total is strictly greater than the budget.
+    """
+    return total > budget
+
+
 def _build_category_report(row: CategoryTotal) -> CategoryReport:
     """Turn a repository row into a category report.
 
@@ -41,7 +54,7 @@ def _build_category_report(row: CategoryTotal) -> CategoryReport:
         monthly_budget=row.monthly_budget,
         total_spent=total,
         percent_used=percent_used(total, row.monthly_budget),
-        over_budget=total > row.monthly_budget,
+        over_budget=is_over_budget(total, row.monthly_budget),
     )
 
 
