@@ -10,7 +10,7 @@ from unittest.mock import create_autospec
 import pytest
 
 from app.repositories.expense_repository import CategoryTotal, ExpenseRepository
-from app.services.report_service import ReportService
+from app.services.report_service import ReportService, percent_used
 
 
 def make_total(
@@ -166,3 +166,19 @@ def test_monthly_sums_category_totals_and_preserves_repository_order() -> None:
     assert [c.category_id for c in report.categories] == [2, 1, 3]
     assert [c.name for c in report.categories] == ["Bills", "Food", "Travel"]
     assert str(report.total_spent) == "50.50"
+
+
+@pytest.mark.parametrize(
+    ("total", "budget", "expected"),
+    [
+        ("20.00", "150.00", Decimal("13.33")),
+        ("200.00", "150.00", Decimal("133.33")),
+        ("0.00", "150.00", Decimal("0.00")),
+        ("10.00", "0.00", None),
+    ],
+)
+def test_percent_used_rounds_half_up_and_is_none_for_zero_budget(
+    total: str, budget: str, expected: Decimal | None
+) -> None:
+    """The percentage is rounded to cents and undefined for a zero budget."""
+    assert percent_used(Decimal(total), Decimal(budget)) == expected

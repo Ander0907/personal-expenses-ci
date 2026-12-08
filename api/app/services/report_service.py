@@ -10,6 +10,21 @@ _CENT = Decimal("0.01")
 _HUNDRED = Decimal(100)
 
 
+def percent_used(total: Decimal, budget: Decimal) -> Decimal | None:
+    """Compute the share of the budget already spent.
+
+    Args:
+        total: Amount spent in the month.
+        budget: Monthly budget of the category.
+
+    Returns:
+        The percentage rounded half up to cents, or None for a zero budget.
+    """
+    if budget == 0:
+        return None
+    return (total / budget * _HUNDRED).quantize(_CENT, ROUND_HALF_UP)
+
+
 def _build_category_report(row: CategoryTotal) -> CategoryReport:
     """Turn a repository row into a category report.
 
@@ -20,15 +35,12 @@ def _build_category_report(row: CategoryTotal) -> CategoryReport:
         The report with percent used (None for a zero budget) and the flag.
     """
     total = row.total.quantize(_CENT)
-    percent = None
-    if row.monthly_budget != 0:
-        percent = (total / row.monthly_budget * _HUNDRED).quantize(_CENT, ROUND_HALF_UP)
     return CategoryReport(
         category_id=row.category_id,
         name=row.name,
         monthly_budget=row.monthly_budget,
         total_spent=total,
-        percent_used=percent,
+        percent_used=percent_used(total, row.monthly_budget),
         over_budget=total > row.monthly_budget,
     )
 
