@@ -52,6 +52,8 @@ jobs:
 
   docker:
     name: Build image & smoke test
+    # Do not build images when lint or unit tests fail (same order as Jenkins/GitLab).
+    needs: lint-and-test
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
