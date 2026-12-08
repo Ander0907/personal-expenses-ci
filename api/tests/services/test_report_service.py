@@ -10,7 +10,11 @@ from unittest.mock import create_autospec
 import pytest
 
 from app.repositories.expense_repository import CategoryTotal, ExpenseRepository
-from app.services.report_service import ReportService, percent_used
+from app.services.report_service import (
+    ReportService,
+    is_over_budget,
+    percent_used,
+)
 
 
 def make_total(
@@ -182,3 +186,19 @@ def test_percent_used_rounds_half_up_and_is_none_for_zero_budget(
 ) -> None:
     """The percentage is rounded to cents and undefined for a zero budget."""
     assert percent_used(Decimal(total), Decimal(budget)) == expected
+
+
+@pytest.mark.parametrize(
+    ("total", "budget", "expected"),
+    [
+        ("149.99", "150.00", False),
+        ("150.00", "150.00", False),
+        ("150.01", "150.00", True),
+        ("0.01", "0.00", True),
+    ],
+)
+def test_is_over_budget_only_when_total_exceeds_budget(
+    total: str, budget: str, expected: bool
+) -> None:
+    """Spending exactly the budget is not over budget; any cent more is."""
+    assert is_over_budget(Decimal(total), Decimal(budget)) is expected
