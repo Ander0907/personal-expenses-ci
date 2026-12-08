@@ -94,7 +94,7 @@ pipeline {
                 prepareEnv()
                 // Build both api and db images tagged with <BUILD_NUMBER>-<SHORT_COMMIT>.
                 sh '''
-                    IMAGE_TAG="${IMAGE_TAG}" docker compose build
+                    docker compose build
                     docker images --filter "reference=personal-expenses-api:${IMAGE_TAG}" --filter "reference=personal-expenses-db:${IMAGE_TAG}"
                 '''
             }
@@ -103,15 +103,15 @@ pipeline {
         stage('Integration Test') {
             steps {
                 // --no-build: fails clearly if the images built above are not the ones compose uses.
-                sh 'IMAGE_TAG="${IMAGE_TAG}" docker compose up -d --wait --no-build --wait-timeout 120'
-                sh 'IMAGE_TAG="${IMAGE_TAG}" docker compose ps'
+                sh 'docker compose up -d --wait --no-build --wait-timeout 120'
+                sh 'docker compose ps'
                 // Put Jenkins on the compose network so it can reach the API by service name.
                 sh 'docker network disconnect expenses-net jenkins >/dev/null 2>&1 || true'
                 sh 'docker network connect expenses-net jenkins'
                 // Visible proof that the API resolves the database by service name.
                 sh '''
-                    IMAGE_TAG="${IMAGE_TAG}" docker compose exec -T api getent hosts db
-                    IMAGE_TAG="${IMAGE_TAG}" docker compose exec -T api printenv DATABASE_HOST
+                    docker compose exec -T api getent hosts db
+                    docker compose exec -T api printenv DATABASE_HOST
                 '''
                 // Any failed check makes the script (and the build) fail.
                 withEnv(['BASE_URL=http://api:8000']) {
@@ -141,7 +141,7 @@ pipeline {
                             prepareEnv()
                         }
                         if (currentBuild.currentResult != 'SUCCESS') {
-                            sh 'IMAGE_TAG="${IMAGE_TAG}" docker compose logs --no-color --tail=200 || true'
+                            sh 'docker compose logs --no-color --tail=200 || true'
                         }
                     } catch (err) {
                         echo 'Could not prepare .env in post; continuing with cleanup.'
@@ -152,7 +152,7 @@ pipeline {
             sh 'docker network disconnect expenses-net jenkins >/dev/null 2>&1 || true'
             script {
                 if (env.STACK_OWNED == 'true') {
-                    sh 'IMAGE_TAG="${IMAGE_TAG}" docker compose down -v --rmi local || true'
+                    sh 'docker compose down -v || true'
                 }
             }
             sh 'rm -f .env'
