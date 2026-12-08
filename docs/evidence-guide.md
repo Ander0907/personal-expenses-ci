@@ -24,18 +24,18 @@ Consejo: usar una terminal lo bastante ancha para que las líneas largas no se c
 ## 2. Construir la imagen de la API (Contenedor de la API, 20)
 
 ```bash
-docker compose build api
+docker compose build
 ```
 
-Visible: las etapas del build (builder y runtime, imagen base `python:3.12.16-slim-bookworm`) terminando sin errores.
+Visible: las etapas del build de la API (builder y runtime, imagen base `python:3.12.16-slim-bookworm`) y de la base de datos (`./db`, imagen base `postgres:17.11-bookworm`) terminando sin errores.
 
 ## 3. Lista de imágenes (Contenedor de la API, 20)
 
 ```bash
-docker image ls personal-expenses-api
+docker image ls 'personal-expenses-*'
 ```
 
-Visible: la imagen `personal-expenses-api:local` y su tamaño.
+Visible: las imágenes `personal-expenses-api:local` y `personal-expenses-db:local` y su tamaño.
 
 ## 4. Dockerfile (Contenedor de la API, 20)
 
@@ -61,7 +61,7 @@ cat docker-compose.yml
 docker compose exec db env | grep '^POSTGRES_' | grep -v PASSWORD
 ```
 
-Visible: los servicios `api` y `db`, la imagen fija `postgres:17.11-bookworm`, `env_file: .env` (sin credenciales en el archivo), el volumen `expenses-db-data`, la red `expenses-net`, `depends_on` con `condition: service_healthy`, los healthchecks y la ausencia de `ports` en `db`. La salida de `env` muestra `POSTGRES_USER` y `POSTGRES_DB` cargadas desde `.env` dentro del contenedor `db`; la contraseña se filtra a propósito.
+Visible: los servicios `api` y `db`, la imagen `personal-expenses-db` (construida desde `./db` sobre la base fija `postgres:17.11-bookworm`), `env_file: .env` (sin credenciales en el archivo), el volumen `expenses-db-data`, la red `expenses-net`, `depends_on` con `condition: service_healthy`, los healthchecks y la ausencia de `ports` en `db`. La salida de `env` muestra `POSTGRES_USER` y `POSTGRES_DB` cargadas desde `.env` dentro del contenedor `db`; la contraseña se filtra a propósito.
 
 ## 7. Red (Docker Compose, 20; Comunicación, 35)
 
@@ -201,5 +201,5 @@ Abrir el README del repositorio en GitHub y capturar los diagramas Mermaid rende
 
 ```bash
 docker compose down -v                         # elimina contenedores, red y el volumen de la base de datos
-docker image rm personal-expenses-api:local    # opcional: elimina la imagen construida
+docker image rm personal-expenses-api:local personal-expenses-db:local    # opcional: elimina las imágenes construidas
 ```
