@@ -53,7 +53,7 @@ erDiagram
 | psycopg (binary) | 3.3.8 |
 | Alembic | 1.20.1 |
 | Pydantic / pydantic-settings | 2.14.3 / 2.16.2 |
-| PostgreSQL (imagen `postgres:17.11-bookworm`) | 17.11 |
+| PostgreSQL (imagen base `postgres:17.11-bookworm`, construida desde `./db`) | 17.11 |
 | pytest / pytest-cov | 9.2.0 / 7.1.0 |
 | ruff | 0.17.4 |
 | httpx (pruebas) | 0.28.1 |
@@ -246,7 +246,7 @@ pytest                           # falla si la cobertura baja del 90 %
 El workflow `.github/workflows/ci.yml` se ejecuta en `push`, `pull_request` y `workflow_dispatch` manual. Tiene dos jobs:
 
 1. **Lint & unit tests**: configura Python 3.12.16 (con caché de pip habilitada), instala `requirements-dev.txt` con `constraints.txt` y luego ejecuta `ruff check .`, `ruff format --check .` y `pytest` (umbral de cobertura del 90 %).
-2. **Build image & smoke test**: copia `.env.example` a `.env`, construye la imagen de la API con `docker/build-push-action` (caché de GitHub Actions, `load: true`, tag `personal-expenses-api:local`, el mismo tag que `image:` en `docker-compose.yml`), valida el archivo de Compose, inicia el stack con `docker compose up -d --wait --no-build`, ejecuta `scripts/smoke_test.sh` (health más una ida y vuelta real de escritura/lectura), imprime los logs si algún paso falló y siempre ejecuta `docker compose down -v`.
+2. **Build image & smoke test** (solo se ejecuta si el job anterior pasó, `needs: lint-and-test`): copia `.env.example` a `.env`, construye las dos imágenes con `docker/build-push-action` (caché de GitHub Actions, `load: true`, tags `personal-expenses-api:local` desde `./api` y `personal-expenses-db:local` desde `./db`, los mismos tags que `image:` en `docker-compose.yml` con `IMAGE_TAG=local`), valida el archivo de Compose, inicia el stack con `docker compose up -d --wait --no-build`, ejecuta `scripts/smoke_test.sh` (health más una ida y vuelta real de escritura/lectura), imprime los logs si algún paso falló y siempre ejecuta `docker compose down -v`.
 
 Ejecuciones del pipeline: <https://github.com/Ander0907/personal-expenses-ci/actions>
 
@@ -272,3 +272,18 @@ Se publica solo en <http://127.0.0.1:8080>. Antes de ejecutar el pipeline, bajar
 
 - Entrega 1: consultar la [guía de evidencias](docs/evidence-guide.md) para ver la lista ordenada de comandos y capturas de pantalla usados para armar el PDF de evidencias.
 - Entrega 2: consultar la [guía de Jenkins](docs/jenkins-guide.md).
+
+## Documentación de la Entrega 3
+
+La entrega final integra Docker, Jenkins y dos servicios de CI en la nube. Todos construyen y prueban los dos contenedores; GitLab CI/CD además publica ambas imágenes en GHCR.
+
+- [CHANGELOG.md](CHANGELOG.md): historial de versiones (SemVer) coherente con los commits y pull requests de las tres entregas.
+- [docs/final-report.md](docs/final-report.md): documento final consolidado (arquitectura, flujo completo, comparación Jenkins / GitHub Actions / GitLab CI/CD, problemas reales, responsabilidades y referencias).
+- [docs/video-script.md](docs/video-script.md): guion del video de sustentación (máx. 5 min).
+
+| Servicio | Archivo de configuración | Enlace |
+|---|---|---|
+| Jenkins (local, en contenedor) | `Jenkinsfile`, `jenkins/` | <http://127.0.0.1:8080> (solo local; evidencias en capturas y video) |
+| GitHub Actions | `.github/workflows/ci.yml`, `.github/workflows/mirror-gitlab.yml` | <https://github.com/Ander0907/personal-expenses-ci/actions> |
+| GitLab CI/CD | `.gitlab-ci.yml` | <https://gitlab.com/personal-expenses-ci-group/personal-expenses-ci-project/-/pipelines> |
+| GHCR (imágenes publicadas) | `personal-expenses-api`, `personal-expenses-db` | <https://github.com/Ander0907?tab=packages> |

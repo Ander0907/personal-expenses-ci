@@ -1,0 +1,137 @@
+# GitLab CI/CD pipeline for personal-expenses-ci (gitlab.com shared runners).
+#
+# Same flow as Jenkins and GitHub Actions:
+#   lint + unit tests -> build BOTH images -> compose up -> verify api <-> db
+#   by service name -> publish both images to GHCR (development branch only).
+#
+# The repository is mirrored here from GitHub by .github/workflows/mirror-gitlab.yml.
+#
+# Project settings (CI/CD > Variables), never stored in the repo:
+#   GHCR_USER   GitHub user that owns the token (plain variable).
+#   GHCR_TOKEN  GitHub PAT with write:packages (masked; protected if the
+#               "development" branch is protected in GitLab).
+#   Without GHCR_TOKEN the pipeline still builds and verifies, and skips the push.
+#
+# Design note: the dind daemon is created per job, so images do not survive
+# between jobs. Build, verification and publication therefore live in ONE job and
+# publication is the last step, reached only if every previous command succeeded
+# (script runs with fail-fast semantics). This guarantees that the pushed images
+# are exactly the ones that passed the smoke test, without huge `docker save`
+# artifacts.
+
+stages:
+  - test
+  - build-verify-publish
+
+workflow:
+  rules:
+    # Branch pipelines only: avoids duplicate pipelines and tag pipelines.
+    - if: $CI_COMMIT_BRANCH
+
+default:
+  interruptible: true
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+lint-unit-test:
+  stage: test
+  image: python:3.12.16-slim-bookworm
+  timeout: 10 minutes
+  cache:
+    key:
+      # GitLab allows at most 2 files here. constraints.txt pins the whole
+      # dependency tree, so it changes whenever requirements*.txt change.
+      files:
+        - api/requirements-dev.txt
+        - api/constraints.txt
+    paths:
+      - .cache/pip
+  script:
+    - cd api
+    - pip install -r requirements-dev.txt -c constraints.txt
+    - ruff check .
+    - ruff format --check .
+    # The coverage gate (--cov-fail-under=90) is part of pyproject addopts.
+    - pytest
+
+build-verify-publish:
+  stage: build-verify-publish
+  # stage order already guarantees lint-unit-test passed; needs makes it explicit.
+  needs: [lint-unit-test]
+  image: docker:29.9.2-cli
+  services:
+    - name: docker:29.9.2-dind
+      alias: docker
+      # Anonymous Docker Hub pulls from shared runners can hit rate limits;
+      # the daemon falls back to Docker Hub if the mirror lacks an image.
+      command: ["--registry-mirror=https://mirror.gcr.io"]
+  timeout: 20 minutes
+  # Never cancel halfway through publication (api pushed without db).
+  interruptible: false
+  variables:
+    # TLS dind, as recommended by the GitLab docs.
+    DOCKER_HOST: tcp://docker:2376
+    DOCKER_TLS_CERTDIR: "/certs"
+    DOCKER_TLS_VERIFY: "1"
+    DOCKER_CERT_PATH: "/certs/client"
+    # Unique, traceable tag: <pipeline iid>-<short commit>.
+    IMAGE_TAG: "${CI_PIPELINE_IID}-${CI_COMMIT_SHORT_SHA}"
+    GHCR_OWNER: ander0907 # must be lowercase
+    # Small pinned image used only as a client on the compose network.
+    SMOKE_IMAGE: alpine:3.24.3
+  before_script:
+    # Wait for the dind daemon (up to ~60 s).
+    - |
+      for i in $(seq 1 30); do
+        docker info >/dev/null 2>&1 && break
+        echo "Waiting for the Docker daemon ($i/30)"
+        sleep 2
+      done
+    - docker version --format 'client {{.Client.Version}} / server {{.Server.Version}}'
+    - docker compose version
+    # .env.example holds fake, non-sensitive test values. Never print .env.
+    - cp .env.example .env
+  script:
+    - docker compose config --quiet
+    # Build both images tagged <pipeline>-<sha> (compose reads IMAGE_TAG).
+    - docker compose build
+    - docker images --filter "reference=personal-expenses-api:${IMAGE_TAG}" --filter "reference=personal-expenses-db:${IMAGE_TAG}"
+    # --no-build fails clearly if compose does not use the images built above.
+    - docker compose up -d --wait --no-build --wait-timeout 120
+    - docker compose ps
+    # Proof that the API resolves the database by service name.
+    - docker compose exec -T api getent hosts db
+    # The published port is bound inside the dind daemon (not in this container), so
+    # the smoke test runs from a container attached to expenses-net and reaches the
+    # API by service name. The script travels over stdin (bind mounts would refer to
+    # the dind filesystem). apk runs first, then cat consumes the whole stdin.
+    - >
+      docker run --rm -i --network expenses-net -e BASE_URL=http://api:8000 "$SMOKE_IMAGE"
+      sh -c 'apk add --no-cache --quiet bash curl && cat > /tmp/smoke_test.sh && bash /tmp/smoke_test.sh'
+      < scripts/smoke_test.sh
+    # Publication: only reached when the smoke test passed.
+    - |
+      if [ "$CI_COMMIT_BRANCH" != "development" ]; then
+        echo "Branch $CI_COMMIT_BRANCH: images are not published (only development)."
+      elif [ -z "${GHCR_TOKEN:-}" ] || [ -z "${GHCR_USER:-}" ]; then
+        # On development a missing credential is an error, never a silent skip
+        # (e.g. GHCR_TOKEN is protected but development is not a protected branch).
+        echo "GHCR_USER/GHCR_TOKEN missing on development: protect the branch in GitLab or define the variables."
+        exit 1
+      else
+        echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+        for svc in api db; do
+          docker tag "personal-expenses-${svc}:${IMAGE_TAG}" "ghcr.io/${GHCR_OWNER}/personal-expenses-${svc}:${IMAGE_TAG}"
+          docker push "ghcr.io/${GHCR_OWNER}/personal-expenses-${svc}:${IMAGE_TAG}"
+        done
+        docker logout ghcr.io
+      fi
+  after_script:
+    # after_script is a separate shell; .env is still in the workspace.
+    - |
+      if [ "$CI_JOB_STATUS" = "failed" ]; then
+        docker compose logs --no-color --tail=200 || true
+      fi
+    - docker compose down -v || true
