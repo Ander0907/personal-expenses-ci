@@ -1,0 +1,48 @@
+name: Mirror to GitLab
+
+# Pushes every branch/tag update to the GitLab project so GitLab CI/CD runs
+# automatically (pull mirroring is a paid feature there).
+on:
+  push:
+    branches: ["**"]
+    tags: ["**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mirror-gitlab-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    name: Push ref to GitLab
+    # Branch/tag deletions also fire "push"; there is nothing to check out then.
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Push triggering ref to GitLab
+        env:
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+          GITLAB_REPO_URL: https://gitlab.com/personal-expenses-ci-group/personal-expenses-ci-project.git
+          REF: ${{ github.ref }}
+        run: |
+          if [ -z "${GITLAB_TOKEN}" ]; then
+            echo "::error::Secret GITLAB_TOKEN is not configured (GitLab personal access token with write_repository)."
+            exit 1
+          fi
+          # The token travels in an HTTP header kept out of the URL and the
+          # command line output; no -x tracing is enabled.
+          AUTH="$(printf 'oauth2:%s' "${GITLAB_TOKEN}" | base64 -w0)"
+          echo "::add-mask::${AUTH}"
+          # Push the triggering ref only. GitHub is the source of truth, so the ref
+          # is force-updated ("+"); GitLab protected branches still reject it.
+          git -c "http.extraheader=Authorization: Basic ${AUTH}" \
+            push "${GITLAB_REPO_URL}" "+${REF}:${REF}"
