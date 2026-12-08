@@ -41,8 +41,9 @@ lint-unit-test:
   timeout: 10 minutes
   cache:
     key:
+      # GitLab allows at most 2 files here. constraints.txt pins the whole
+      # dependency tree, so it changes whenever requirements*.txt change.
       files:
-        - api/requirements.txt
         - api/requirements-dev.txt
         - api/constraints.txt
     paths:
