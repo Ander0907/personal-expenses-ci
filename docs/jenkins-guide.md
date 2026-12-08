@@ -135,7 +135,7 @@ flowchart LR
     subgraph pipe ["Pipeline (Jenkinsfile)"]
         direction TB
         s1["Checkout"] --> s2["Lint & Unit Test<br/>ruff + pytest en contenedor Python"]
-        s2 --> s3["Build<br/>docker compose build api<br/>docker compose pull db"]
+        s2 --> s3["Build<br/>docker compose build (api y db)<br/>tag BUILD_NUMBER-sha7"]
         s3 --> s4["Integration Test<br/>compose up --wait<br/>getent hosts db + smoke_test.sh"]
         s4 --> s5["post always<br/>desconectar red, down -v, borrar .env"]
     end
@@ -157,7 +157,7 @@ El pipeline está definido como código en el archivo [`Jenkinsfile`](../Jenkins
 |---|---|
 | `Checkout` | `checkout scm`: clona la rama `development` con las credenciales `github-pat` configuradas en el job. |
 | `Lint & Unit Test` | Dentro de un contenedor `python:3.12.16-slim-bookworm` (Docker Pipeline) crea un venv, instala `requirements-dev.txt` con `constraints.txt` y ejecuta `ruff check`, `ruff format --check` y `pytest` (con umbral de cobertura del 90 %). Si algo falla, el build falla y las etapas siguientes se omiten. |
-| `Build` | Primero una guarda: si ya existe el volumen `expenses-db-data` o contenedores del proyecto `personal-expenses` (tu stack local), se niega a continuar sin tocar nada. Luego copia el Secret file `expenses-env-file` a `.env`, construye la imagen de la API (`docker compose build api`) y descarga la imagen oficial de PostgreSQL (`docker compose pull db`). |
+| `Build` | Primero una guarda: si ya existe el volumen `expenses-db-data` o contenedores del proyecto `personal-expenses` (tu stack local), se niega a continuar sin tocar nada. Luego copia el Secret file `expenses-env-file` a `.env`, construye las dos imágenes (`docker compose build`: `api` y `db`, esta última desde `./db`) con la etiqueta `<BUILD_NUMBER>-<sha7>` (calculada en `Checkout`, por ejemplo `1-cf607bd`) y lista el resultado con `docker images`. |
 | `Integration Test` | Levanta los dos contenedores (`docker compose up -d --wait --no-build`), conecta Jenkins a la red `expenses-net`, muestra la resolución por nombre de servicio (`getent hosts db` y `printenv DATABASE_HOST` dentro de `api`) y ejecuta `scripts/smoke_test.sh` con `BASE_URL=http://api:8000` (health, ida y vuelta de escritura y lectura). Cualquier comprobación fallida hace fallar el build. |
 | `post` | `always`: borra `.env` y desconecta Jenkins de `expenses-net`; solo si ese build creó el stack (`STACK_OWNED`) muestra los logs de los contenedores (si el build no fue exitoso) y ejecuta `docker compose down -v`. Si el build falla antes (por ejemplo en `Lint & Unit Test`), no hay stack ni logs que mostrar. `success` y `failure`: mensaje final. |
 
@@ -364,11 +364,11 @@ Abrir el build (`#1`) -> **Console Output**. Capturar los fragmentos siguientes 
 
 **Captura 9 — Consola: etapa Lint & Unit Test (Criterio 6, 15 pts).** Visible: `ruff check`, `ruff format --check` y `pytest` con la tabla de cobertura y la cobertura total sobre el 90 %.
 
-**Captura 10 — Consola: etapa Build (Criterio 5, 20 pts).** Visible: `docker compose build api` terminando sin errores (imagen `personal-expenses-api:local`) y `docker compose pull db`, que imprime `Image postgres:17.11-bookworm Pulling` y `Image postgres:17.11-bookworm Pulled` (o solo `Pulled` si la imagen ya estaba en caché).
+**Captura 10 — Consola: etapa Build (Criterio 5, 20 pts).** Visible: `docker compose build` terminando sin errores con `Image personal-expenses-api:<build>-<sha7> Built` e `Image personal-expenses-db:<build>-<sha7> Built` (por ejemplo `1-cf607bd`) y el listado de `docker images` con ambas imágenes y esa etiqueta.
 
 **Captura 11 — Consola: etapa Integration Test (Criterios 5 y 6).** Visible: `docker compose up -d --wait --no-build --wait-timeout 120` con los servicios `db` y `api` `Healthy`, la salida de `getent hosts db` (el nombre `db` resolviendo a una IP de `expenses-net`), `DATABASE_HOST` con el valor `db`, las líneas `[smoke] ...` y `Smoke test passed`.
 
-**Captura 12 — Consola: final del build (Criterio 7, 15 pts).** Visible: `Build OK: images built and the API talks to the database by service name.` y `Finished: SUCCESS`.
+**Captura 12 — Consola: final del build (Criterio 7, 15 pts).** Visible: `Build OK: images built with tag <build>-<sha7> and the API talks to the database by service name.` y `Finished: SUCCESS`.
 
 No hay que ejecutar nada más para que el `post` limpie: al terminar, no quedan contenedores del stack. Comprobación opcional:
 
