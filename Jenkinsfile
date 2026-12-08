@@ -40,6 +40,14 @@ pipeline {
             steps {
                 // Repository URL, branch and credentials come from the job's SCM config.
                 checkout scm
+                script {
+                    def shortSha = sh(
+                        script: 'git rev-parse --short=7 HEAD',
+                        returnStdout: true
+                    ).trim()
+                    env.IMAGE_TAG = "${env.BUILD_NUMBER}-${shortSha}"
+                    echo "Computed IMAGE_TAG=${env.IMAGE_TAG}"
+                }
             }
         }
 
@@ -84,17 +92,17 @@ pipeline {
                 // Only past the guard does this build own the stack; post { always } relies on it.
                 script { env.STACK_OWNED = 'true' }
                 prepareEnv()
-                // api is built from ./api; db is the official image (no Dockerfile of its own).
+                // Build both api and db images tagged with <BUILD_NUMBER>-<SHORT_COMMIT>.
                 sh '''
-                    docker compose build api
-                    docker compose pull db
+                    docker compose build
+                    docker images --filter "reference=personal-expenses-api:${IMAGE_TAG}" --filter "reference=personal-expenses-db:${IMAGE_TAG}"
                 '''
             }
         }
 
         stage('Integration Test') {
             steps {
-                // --no-build: fails clearly if the image built above is not the one compose uses.
+                // --no-build: fails clearly if the images built above are not the ones compose uses.
                 sh 'docker compose up -d --wait --no-build --wait-timeout 120'
                 sh 'docker compose ps'
                 // Put Jenkins on the compose network so it can reach the API by service name.
@@ -118,7 +126,7 @@ pipeline {
             echo 'Build FAILED: see the container logs above.'
         }
         success {
-            echo 'Build OK: images built and the API talks to the database by service name.'
+            echo "Build OK: images built with tag ${env.IMAGE_TAG} and the API talks to the database by service name."
         }
         // Declarative runs "always" BEFORE "failure"/"success", so logs and cleanup
         // live here in the right order: logs, disconnect, down, remove .env.
