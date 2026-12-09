@@ -146,25 +146,25 @@ El código vive en GitHub. El espejo de tipo pull es una función de pago de Git
 
 ### 6.4 Evidencia
 
-Pipeline exitoso IID 4, commit 0d14faa1 (rama `development`), tag `4-0d14faa1`:
+Pipeline exitoso IID 5, commit 0d14faa1 (rama `development`), tag `5-0d14faa1`:
 
 ```text
-personal-expenses-api:4-0d14faa1   202MB
-personal-expenses-db:4-0d14faa1    438MB
+personal-expenses-api:5-0d14faa1   202MB
+personal-expenses-db:5-0d14faa1    438MB
 (ambos contenedores healthy)
 172.19.0.2      db
 Smoke test passed
-docker push ghcr.io/ander0907/personal-expenses-api:4-0d14faa1
-docker push ghcr.io/ander0907/personal-expenses-db:4-0d14faa1
+docker push ghcr.io/ander0907/personal-expenses-api:5-0d14faa1
+docker push ghcr.io/ander0907/personal-expenses-db:5-0d14faa1
 ```
 
 Enlace al pipeline: `[COMPLETAR: URL del pipeline exitoso en GitLab, formato .../-/pipelines/<id>]`.
 
 > 📷 Captura 9: lista de pipelines de GitLab (`/-/pipelines`) con el fallido por la clave de caché y el exitoso.
-> 📷 Captura 10: gráfico del pipeline IID 4 con los dos jobs en verde.
+> 📷 Captura 10: gráfico del pipeline IID 5 con los dos jobs en verde.
 > 📷 Captura 11: log del job `build-verify-publish` con `docker images`, `172.19.0.2 db` y `Smoke test passed`.
-> 📷 Captura 12: final del log con `docker push` a `ghcr.io/ander0907/...:4-0d14faa1`.
-> 📷 Captura 13: página de paquetes de GHCR con `personal-expenses-api` y `personal-expenses-db` y la etiqueta `4-0d14faa1`.
+> 📷 Captura 12: final del log con `docker push` a `ghcr.io/ander0907/...:5-0d14faa1`.
+> 📷 Captura 13: página de paquetes de GHCR con `personal-expenses-api` y `personal-expenses-db` y la etiqueta `5-0d14faa1`.
 > 📷 Captura 14: CI/CD > Variables de GitLab con `GHCR_TOKEN` como enmascarada y protegida (sin mostrar el valor).
 
 ## 7. Criterio 4: comparación Jenkins, GitHub Actions y GitLab CI/CD
@@ -303,9 +303,9 @@ Opcional: crear una GitHub Release por cada tag desde la pestaña Releases, pega
 ### Problema 7. `GHCR_TOKEN` protegido no estaba disponible en la rama `development`
 - **Problema:** el job falló con `GHCR_USER/GHCR_TOKEN missing on development: protect the branch in GitLab or define the variables.`
 - **Causa:** una variable protegida solo está disponible en pipelines de ramas o etiquetas protegidas (GitLab, s. f.-d) y `development` no estaba protegida en GitLab.
-- **Solución:** proteger la rama `development` en GitLab y reintentar; las imágenes se publicaron con el tag `4-0d14faa1`.
+- **Solución:** proteger la rama `development` en GitLab y reintentar; las imágenes se publicaron con el tag `5-0d14faa1`.
 - **Prevención:** el propio pipeline falla de forma explícita en `development` si faltan las credenciales, en lugar de omitir la publicación en silencio; el token es mínimo (`write:packages`).
-- **Evidencia:** bloque de publicación de `.gitlab-ci.yml`, pipeline IID 4 y `[COMPLETAR: id del pipeline fallido]`.
+- **Evidencia:** bloque de publicación de `.gitlab-ci.yml`, pipeline IID 5 y `[COMPLETAR: id del pipeline fallido]`.
 > 📷 Captura P7: log con el mensaje de error y, después, el `docker push` exitoso.
 
 ### Problema 8. El smoke test de GitHub Actions no encontraba la imagen `db`
