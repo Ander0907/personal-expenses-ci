@@ -12,7 +12,7 @@ El formato sigue [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0
 
 ## [3.0.0] - 2026-12-08
 
-Entrega 3: plataforma integrada (Jenkins) y dos servicios de CI en la nube (GitHub Actions y GitLab CI/CD). Commit en `main`: se registra al promover `development` → `release` → `main` (`[COMPLETAR: hash del merge en main]`).
+Entrega 3: plataforma integrada (Jenkins) y dos servicios de CI en la nube (GitHub Actions y GitLab CI/CD). Commit en `main`: se registra al promover `development` → `release` → `main` (`8ee4b84`).
 
 ### Añadido
 
